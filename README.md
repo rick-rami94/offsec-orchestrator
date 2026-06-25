@@ -26,9 +26,12 @@ point is answering **"what is this agent allowed to do?"** before it does anythi
 ## What makes it different
 
 - **Real MCP integration.** A dependency-free MCP client speaks JSON-RPC 2.0 over
-  stdio (`initialize` → `tools/list` → `tools/call`), so it drives standard MCP
-  servers — radare2, Ghidra, nmap, and friends — by configuration. A bundled
-  reference server makes the whole path runnable in CI with zero external tools.
+  stdio (`initialize` → `tools/list` → `tools/call`). It is protocol-compatible with
+  standard MCP servers (radare2, Ghidra, nmap, …); the integration is validated
+  end-to-end against the **bundled reference server**, and wiring a specific
+  third-party server needs the operator setup in
+  [Wiring real MCP servers](#wiring-real-mcp-servers). The reference server keeps
+  the whole path runnable in CI with zero external tools.
 - **The agent proposes; a human disposes.** Reverse engineering is read-only and
   runs directly. Recon and exploitation specialists **propose** a tool call and
   stop. Nothing offensive executes until a human approves it.
@@ -87,20 +90,45 @@ python -m offsec.main --list-tools    # connect MCP servers and list registered 
 
 ## Wiring real MCP servers
 
+> **Status:** the **bundled reference server is the only integration verified
+> end-to-end.** The third-party servers below are **illustrative** — the project
+> speaks standard MCP, but exact package names, install steps, command binaries,
+> and tool schemas vary per server and are **not verified here**. Treat this as the
+> integration *shape*, not copy-paste config.
+
 Declare servers in `OFFSEC_MCP_SERVERS` (JSON). Each is launched over stdio and its
-tools are imported and categorized. Set `category` to classify a whole server, or
-let tool-name prefixes (`re_`, `recon_`, `web_`, `exploit_`) decide.
+advertised tools are imported into the registry.
 
 ```bash
+# ILLUSTRATIVE ONLY — replace the <placeholders> with a real MCP server you have
+# installed and are authorized to use. These command names are not shipped tools.
 export OFFSEC_MCP_SERVERS='[
-  {"name":"radare2","category":"re","command":"r2mcp","args":[]},
-  {"name":"nmap","category":"recon","command":"nmap-mcp","args":[]}
+  {"name":"radare2","category":"re","command":"<radare2-mcp-binary>","args":[]},
+  {"name":"nmap","category":"recon","command":"<nmap-mcp-binary>","args":[]}
 ]'
 export OFFSEC_SCOPE_TARGETS="10.10.10.0/24,*.lab.internal"
 ```
 
-RE tools run read-only; recon/exploit tools are proposed, scope-checked, and
-require human approval before `offsec.mcp.manager.execute_tool` will run them.
+To make a real server work today, mind these known gaps:
+
+- **Always set `category` per server.** Auto-categorization keys off tool-name
+  prefixes (`re_` / `recon_` / `web_` / `exploit_`), which third-party tools won't
+  follow. Without an explicit `category`, their tools default to `builtin` and would
+  **not** be treated as active / scope-gated. Set it.
+- **Proposed arguments are tuned to the reference tools.** The recon/exploit
+  specialists fill arguments for the bundled tool names; for an arbitrary server's
+  schema they fall back to a best-effort `{"target": …}`. Reading each tool's
+  `inputSchema` to build correct arguments is a tracked TODO.
+- **RE tools** run read-only and directly; **recon / exploit** tools are proposed,
+  scope-checked, and require human approval before
+  `offsec.mcp.manager.execute_tool` runs them.
+- **No sandboxing.** A configured server runs as a local subprocess with your
+  privileges — run untrusted servers in a container/VM.
+
+In short: the **orchestration, scope gate, approval flow, audit chain, and MCP
+client are real and working** against the reference server. Turning on real
+offensive capability is operator setup plus the integration work above — this is a
+security-architecture portfolio project, not a turnkey offensive tool.
 
 ## Configuration
 
