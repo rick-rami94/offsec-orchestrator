@@ -1,7 +1,7 @@
 # offsec-orchestrator
 
 [![CI](https://github.com/rick-rami94/offsec-orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/rick-rami94/offsec-orchestrator/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/rick-rami94/offsec-orchestrator/branch/main/graph/badge.svg)](https://codecov.io/gh/rick-rami94/offsec-orchestrator)
+[![codecov](https://codecov.io/gh/rick-rami94/offsec-orchestrator/branch/main/graph/badge.svg?branch=main)](https://codecov.io/gh/rick-rami94/offsec-orchestrator)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
