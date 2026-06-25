@@ -23,6 +23,21 @@ point is answering **"what is this agent allowed to do?"** before it does anythi
 
 ---
 
+## Demo
+
+The governed loop end to end — the agent **proposes** a recon action, the scope
+gate and default-deny hold it for a human, a reviewer approves, and only then does
+it execute (scope re-checked), with the decision committed to a verifiable audit
+chain. No real attacks: the bundled reference server returns simulated output.
+
+![Governed offensive loop: propose → approve → scoped execution → verified audit](docs/demo.svg)
+
+Reproduce it yourself (no API keys, no external tools):
+
+```bash
+make dev && python examples/demo.py
+```
+
 ## What makes it different
 
 - **Real MCP integration.** A dependency-free MCP client speaks JSON-RPC 2.0 over

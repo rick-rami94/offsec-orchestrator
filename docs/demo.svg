@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="806" height="388" viewBox="0 0 806 388" font-family='ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace' font-size="13.5">
+<rect width="806" height="388" rx="10" fill="#0d1117"/>
+<rect width="806" height="40" rx="10" fill="#161b22"/>
+<rect y="30" width="806" height="10" fill="#161b22"/>
+<circle cx="20" cy="20.0" r="6" fill="#ff5f56"/>
+<circle cx="40" cy="20.0" r="6" fill="#ffbd2e"/>
+<circle cx="60" cy="20.0" r="6" fill="#27c93f"/>
+<text x="403.0" y="24.5" fill="#8b949e" text-anchor="middle" font-size="12">offsec-orchestrator — governed demo</text>
+<text x="18" y="58" xml:space="preserve" textLength="697" lengthAdjust="spacingAndGlyphs" fill="#7ee787">› objective: Recon scanme.example.com, reverse the sample strings, and write a report</text>
+<text x="18" y="102" xml:space="preserve" textLength="320" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">plan ran:  recon  -&gt;  re  -&gt;  reporting</text>
+<text x="18" y="124" xml:space="preserve" textLength="402" lengthAdjust="spacingAndGlyphs" fill="#e3b341">escalated: True  (reason: active_action_proposed)</text>
+<text x="18" y="168" xml:space="preserve" textLength="558" lengthAdjust="spacingAndGlyphs" fill="#e3b341">[pending] 1 active action(s) awaiting human approval (default-deny):</text>
+<text x="18" y="190" xml:space="preserve" textLength="722" lengthAdjust="spacingAndGlyphs" fill="#e3b341">   • [approve_action] recon/medium: recon_port_scan({&#x27;target&#x27;: &#x27;scanme.example.com&#x27;}) -&gt;</text>
+<text x="18" y="212" xml:space="preserve" textLength="189" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">     scanme.example.com</text>
+<text x="18" y="256" xml:space="preserve" textLength="361" lengthAdjust="spacingAndGlyphs" fill="#7ee787">✓ reviewer &#x27;alice&#x27; approved: recon_port_scan</text>
+<text x="18" y="278" xml:space="preserve" textLength="221" lengthAdjust="spacingAndGlyphs" fill="#7ee787">› executed recon_port_scan:</text>
+<text x="18" y="300" xml:space="preserve" textLength="771" lengthAdjust="spacingAndGlyphs" fill="#56d4dd">   [SIMULATED scan of scanme.example.com] 22/tcp open ssh OpenSSH 8.9 | 80/tcp open http nginx</text>
+<text x="18" y="322" xml:space="preserve" textLength="336" lengthAdjust="spacingAndGlyphs" fill="#c9d1d9">     1.24 | 443/tcp open https nginx 1.24</text>
+<text x="18" y="366" xml:space="preserve" textLength="336" lengthAdjust="spacingAndGlyphs" fill="#7ee787">[audit] hash chain VERIFIED ✓  (1 record)</text>
+</svg>
