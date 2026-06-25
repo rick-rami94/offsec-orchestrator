@@ -41,3 +41,16 @@ jobs:
           files: ./coverage.xml
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build image
+        run: docker build -t offsec-orchestrator:ci .
+
+      - name: Smoke test (non-root, tools list)
+        run: |
+          docker run --rm --entrypoint id offsec-orchestrator:ci | grep -q 'uid=10001'
+          docker run --rm offsec-orchestrator:ci --list-tools | grep -q recon_port_scan
