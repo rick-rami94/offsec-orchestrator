@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from ..config import get_settings
 from ..llm import LLMClient
+from ..mcp.argmap import build_arguments
 from ..observability.tracing import span
 from ..tools.registry import REGISTRY
 from .state import GraphState, Subtask
@@ -41,16 +42,6 @@ def _active_tool(kind: str):
         if tools:
             return tools[0], cat
     return None, ("recon" if kind == "recon" else "exploit")
-
-
-def _suggested_args(tool_name: str, target: str) -> dict:
-    if tool_name == "recon_port_scan":
-        return {"target": target}
-    if tool_name == "web_http_probe":
-        return {"url": f"http://{target}"}
-    if tool_name == "exploit_search":
-        return {"service": "http", "version": "unknown"}
-    return {"target": target} if target else {}
 
 
 def _run_re(subtask: Subtask) -> GraphState:
@@ -85,7 +76,7 @@ def _propose_active(subtask: Subtask, kind: str) -> GraphState:
     target = _first_scope_target() or "(no scope target set; configure OFFSEC_SCOPE_TARGETS)"
     tool_name = tool.name if tool else f"<no {kind} tool registered>"
     risk = tool.risk if tool else ("high" if kind == "exploit" else "medium")
-    args = _suggested_args(tool_name, target) if tool else {}
+    args = build_arguments(tool.schema, target) if tool else {}
 
     out = LLMClient().complete(
         system=_SYSTEM[kind],

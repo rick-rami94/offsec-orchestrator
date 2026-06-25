@@ -131,10 +131,11 @@ To make a real server work today, mind these known gaps:
   **fail-safe gated** — treated as an active, scope-gated, approval-required tool and
   logged — so an unclassified tool can never run unreviewed. Set `category` so risk
   levels and routing are correct (and so genuinely read-only tools aren't over-gated).
-- **Proposed arguments are tuned to the reference tools.** The recon/exploit
-  specialists fill arguments for the bundled tool names; for an arbitrary server's
-  schema they fall back to a best-effort `{"target": …}`. Reading each tool's
-  `inputSchema` to build correct arguments is a tracked TODO.
+- **Arguments are mapped from each tool's `inputSchema`.** The engagement target is
+  placed into whatever the tool names its target parameter (`target` / `url` / `host`
+  / `rhost` / …), and other required parameters are filled with type-appropriate
+  placeholders for the reviewer to adjust. Semantic understanding of non-target
+  parameters is still up to the human at approval time.
 - **RE tools** run read-only and directly; **recon / exploit** tools are proposed,
   scope-checked, and require human approval before
   `offsec.mcp.manager.execute_tool` runs them.
@@ -209,8 +210,9 @@ Honest remaining limitations of this portfolio / research project:
 - **Reviewer auth is shared-token**; production needs SSO/OIDC, rotation, revocation.
 - **No sandboxing of MCP servers** — they run as local subprocesses with your
   privileges. Run untrusted servers in a container/VM.
-- **Argument mapping for arbitrary MCP tools** is still best-effort (see
-  [Wiring real MCP servers](#wiring-real-mcp-servers)); schema-driven mapping is a TODO.
+- **Argument mapping is schema-driven but not semantic** — it maps the target and
+  fills required params by type; it won't infer meaningful values for tool-specific
+  options, so a human still tunes non-target arguments at approval.
 - **Approvals are out-of-band** (queue + `execute_tool`); no live mid-graph
   interrupt/resume, and the SQLite store isn't yet hardened for concurrent multi-operator writes.
 
