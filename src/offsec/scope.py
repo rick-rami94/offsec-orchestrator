@@ -10,8 +10,11 @@ Fail closed: an empty scope means *nothing* is authorized.
 from __future__ import annotations
 
 import ipaddress
+import logging
 
 from .config import get_settings
+
+logger = logging.getLogger("offsec.scope")
 
 
 class ScopeError(Exception):
@@ -65,6 +68,7 @@ def in_scope(target: str, scope: list[str] | None = None) -> bool:
 
 def assert_in_scope(target: str) -> None:
     if not in_scope(target):
+        logger.warning("scope gate DENIED out-of-scope target: %r", target)
         raise ScopeError(
             f"target {target!r} is not in the authorized engagement scope (set OFFSEC_SCOPE_TARGETS)"
         )

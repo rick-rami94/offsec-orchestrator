@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -10,6 +11,8 @@ from .queue import ReviewItem, ReviewQueue
 
 if TYPE_CHECKING:
     from ..graph.state import GraphState
+
+logger = logging.getLogger("offsec.hitl")
 
 
 class ApprovalLevel(str, Enum):
@@ -59,6 +62,14 @@ def escalate(state: GraphState) -> GraphState:
             quality=state.get("quality", 0.0),
         )
         ReviewQueue().push(item)
+        logger.info(
+            "escalated for review: task=%s level=%s reason=%s tool=%s target=%s",
+            item.task_id,
+            level.value,
+            reason,
+            item.tool,
+            item.target,
+        )
 
     return {
         "escalated": True,

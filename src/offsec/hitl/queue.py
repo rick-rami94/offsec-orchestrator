@@ -1,17 +1,22 @@
-"""In-process review queue for human approval of proposed offensive actions.
+"""Review queue for human approval of proposed offensive actions.
 
-Resolving an item records an attributable decision (and, for edit/take_over, the
-human's replacement text) into the tamper-evident audit chain.
+Backed by the configured store (in-memory or SQLite). Resolving an item records
+an attributable decision (and, for edit/take_over, the human's replacement text)
+into the tamper-evident audit chain.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import asdict, dataclass, field
 
+from ..storage import JsonStore
 from .audit import AuditChain
 
-_LOCAL: list[str] = []
+logger = logging.getLogger("offsec.hitl")
+
+_STORE = "review_queue"
 
 VALID_DECISIONS = ("approve", "reject", "edit", "take_over")
 _TEXT_REQUIRED = ("edit", "take_over")
@@ -53,11 +58,17 @@ class Resolution:
 
 
 class ReviewQueue:
+    def __init__(self) -> None:
+        self._store = JsonStore(_STORE)
+
     def push(self, item: ReviewItem) -> None:
-        _LOCAL.append(item.to_json())
+        self._store.append(asdict(item))
 
     def pending(self) -> list[ReviewItem]:
-        return [ReviewItem.from_json(r) for r in _LOCAL]
+        return [ReviewItem(**d) for d in self._store.all()]
+
+    def clear(self) -> None:
+        self._store.clear()
 
     def resolve(
         self,
@@ -74,10 +85,10 @@ class ReviewQueue:
         if decision in _TEXT_REQUIRED and not note:
             raise ValueError(f"decision {decision!r} requires reviewer-provided text")
 
-        if index >= len(_LOCAL):
+        popped = self._store.pop(index)
+        if popped is None:
             return None
-        raw = _LOCAL.pop(index)
-        item = ReviewItem.from_json(raw)
+        item = ReviewItem(**popped)
 
         if decision == "approve":
             final_result: str | None = item.proposed_action
@@ -86,6 +97,14 @@ class ReviewQueue:
         else:  # edit | take_over substitute the reviewer's text
             final_result = note
 
+        logger.info(
+            "review resolved: task=%s decision=%s approver=%s tool=%s target=%s",
+            item.task_id,
+            decision,
+            approver,
+            item.tool,
+            item.target,
+        )
         record = AuditChain().append(
             task_id=item.task_id,
             action=item.level,
