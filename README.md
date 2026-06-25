@@ -1,0 +1,151 @@
+# offsec-orchestrator
+
+[![CI](https://github.com/rick-rami94/offsec-orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/rick-rami94/offsec-orchestrator/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/rick-rami94/offsec-orchestrator/branch/main/graph/badge.svg)](https://codecov.io/gh/rick-rami94/offsec-orchestrator)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+
+A **governed agentic orchestrator** for reverse engineering and **authorized**
+penetration testing. A supervisor decomposes an objective; reverse-engineering,
+recon, and exploitation specialists do the work through **real MCP tool
+integrations** — and every action that can touch another system is held behind a
+scope gate, default-deny approval, and a tamper-evident audit log.
+
+It is the offensive-security sibling of a safety-first agent design: the whole
+point is answering **"what is this agent allowed to do?"** before it does anything.
+
+> ⚠️ **Authorized use only.** This software is for security professionals operating
+> under explicit written authorization (a signed engagement, your own lab, or a CTF
+> you are entered in). Scanning, probing, or exploiting systems you do not own or
+> lack permission to test is illegal in most jurisdictions. The engagement-scope
+> gate fails closed by design; do not remove it. You are responsible for your use.
+
+---
+
+## What makes it different
+
+- **Real MCP integration.** A dependency-free MCP client speaks JSON-RPC 2.0 over
+  stdio (`initialize` → `tools/list` → `tools/call`), so it drives standard MCP
+  servers — radare2, Ghidra, nmap, and friends — by configuration. A bundled
+  reference server makes the whole path runnable in CI with zero external tools.
+- **The agent proposes; a human disposes.** Reverse engineering is read-only and
+  runs directly. Recon and exploitation specialists **propose** a tool call and
+  stop. Nothing offensive executes until a human approves it.
+- **Scope / rules-of-engagement gate.** Active tools may only touch targets on an
+  allow-list (hosts, CIDRs, wildcard domains). Empty scope authorizes nothing.
+- **Default-deny tools.** Every active (recon/web/exploit) MCP tool is
+  side-effecting and gated; only after approval — and a re-checked scope — does it run.
+- **Tamper-evident audit.** Each decision is committed to a SHA-256 hash chain that
+  `verify()` can validate, so the record of who approved what can't be quietly rewritten.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    O["Engagement objective"] --> S["Supervisor: decompose"]
+    S --> D{"Dispatch: next subtask?"}
+    D -->|re| RE["RE specialist<br/>read-only, runs now"]
+    D -->|recon / exploit| AC["Active specialist<br/>PROPOSES a tool call"]
+    D -->|analysis / reporting| SY["Synthesize"]
+    RE --> R["Reviewer"]
+    AC --> R
+    SY --> R
+    R -->|proposed active action| SG{"Scope gate<br/>(target in ROE?)"}
+    SG -->|in scope| Q[("Approval queue")]
+    SG -->|out of scope| X["Refused"]
+    Q --> H{{"Human: approve / reject / edit / take_over"}}
+    H -->|approved| EX["execute_tool<br/>scope re-checked, MCP call"]
+    H --> AU["Audit hash chain"]
+    EX --> AU
+    R -->|accept| D
+    D -->|done| RP["Reduce: engagement summary"]
+
+    subgraph governed [Human-governed boundary]
+        SG
+        H
+        AU
+    end
+    classDef ctrl fill:#eef,stroke:#446;
+    class SG,H,AU,R ctrl;
+```
+
+## Quick start
+
+Requires Python 3.10+. Runs with no API keys and no external tools (uses the mock
+LLM provider and the bundled reference MCP server).
+
+```bash
+make dev                              # pip install -e ".[dev]"
+
+# Authorize a scope, then run an objective. Active actions are proposed + queued.
+OFFSEC_SCOPE_TARGETS="scanme.example.com" \
+  python -m offsec.main "Recon the host, reverse the sample strings, and write a report"
+
+python -m offsec.main --list-tools    # connect MCP servers and list registered tools
+```
+
+## Wiring real MCP servers
+
+Declare servers in `OFFSEC_MCP_SERVERS` (JSON). Each is launched over stdio and its
+tools are imported and categorized. Set `category` to classify a whole server, or
+let tool-name prefixes (`re_`, `recon_`, `web_`, `exploit_`) decide.
+
+```bash
+export OFFSEC_MCP_SERVERS='[
+  {"name":"radare2","category":"re","command":"r2mcp","args":[]},
+  {"name":"nmap","category":"recon","command":"nmap-mcp","args":[]}
+]'
+export OFFSEC_SCOPE_TARGETS="10.10.10.0/24,*.lab.internal"
+```
+
+RE tools run read-only; recon/exploit tools are proposed, scope-checked, and
+require human approval before `offsec.mcp.manager.execute_tool` will run them.
+
+## Configuration
+
+| Variable                          | Default | Purpose                                              |
+| --------------------------------- | ------- | ---------------------------------------------------- |
+| `OFFSEC_SCOPE_TARGETS`            | —       | Allow-list of authorized targets (hosts/CIDRs/`*.dom`). Empty = nothing in scope |
+| `OFFSEC_RE_ARTIFACT_PATH`         | —       | Local artifact the RE specialist may analyze         |
+| `OFFSEC_MCP_SERVERS`              | —       | JSON array of MCP server declarations                |
+| `OFFSEC_MCP_ENABLE_REFERENCE_SERVER` | `true` | Launch the bundled safe reference server          |
+| `OFFSEC_REVIEW_AUTH_ENABLED`      | `true`  | Require authenticated reviewers (secure by default)  |
+| `OFFSEC_REVIEW_USERS`             | —       | `name:token` pairs for reviewer auth                 |
+| `OFFSEC_REVIEW_SESSION_TIMEOUT_MINUTES` | `15` | Reviewer session lifetime (`0` disables)         |
+| `OFFSEC_DEFAULT_LLM_PROVIDER`     | `mock`  | `openai` \| `anthropic` \| `mock`                    |
+
+## Threat model summary
+
+Framed against the OWASP Top 10 for LLM Applications and agentic-AI failure modes:
+
+- **Excessive agency (the headline risk).** The agent cannot act on a target by
+  itself. Active tools are default-deny, scope-gated, and require human approval;
+  exploitation always requires a human *take-over*, never one-click approval.
+- **Prompt injection.** A poisoned binary string or HTTP banner can influence what
+  the model *proposes*, but not what *executes* — proposal and execution are
+  separated by the scope gate and a human.
+- **Out-of-scope action.** The ROE gate fails closed and is re-checked at execution
+  time, so neither a model mistake nor an approved-but-mistyped target can stray.
+- **Weak auditability.** Every decision is hash-chained (`timestamp, task_id,
+  action, decision, approver, target, ...`) and independently verifiable.
+- **Insecure tool use.** Tools are schema'd, rate-limited, and categorized by risk;
+  unknown tools default to requiring approval.
+
+## Not production-ready yet
+
+A portfolio / research project. Honest limitations:
+
+- **The bundled reference server simulates** recon/web/exploit output. Real
+  offensive capability comes only from MCP servers you configure and authorize.
+- **Audit chain is integrity-evident, not integrity-protected** — needs WORM
+  storage and signed anchoring to resist a full-store rewrite.
+- **Reviewer auth is shared-token**; production needs SSO/OIDC, rotation, revocation.
+- **No sandboxing of MCP servers** — they run as local subprocesses with your
+  privileges. Run untrusted servers in a container/VM.
+- **Approvals are out-of-band** (queue + `execute_tool`); no live mid-graph
+  interrupt/resume yet, and no persistent multi-operator state.
+
+## License
+
+Released under the [MIT License](LICENSE). Use responsibly and legally.
