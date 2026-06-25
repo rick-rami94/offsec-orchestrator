@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-import offsec.hitl.audit as audit
+import offsec.storage as storage
 from offsec.hitl.audit import AuditChain
 
 
@@ -35,9 +35,9 @@ def test_valid_chain_verifies(chain):
 def test_tampered_record_detected(chain):
     chain.append(task_id="t1", action="approve_action", decision="approve", approver="alice")
     chain.append(task_id="t2", action="approve_action", decision="reject", approver="bob")
-    rec = json.loads(audit._LOCAL[0])
+    rec = json.loads(storage._MEM["audit_chain"][0])
     rec["decision"] = "take_over"
-    audit._LOCAL[0] = json.dumps(rec)
+    storage._MEM["audit_chain"][0] = json.dumps(rec)
     intact, idx = chain.verify()
     assert intact is False
     assert idx == 0

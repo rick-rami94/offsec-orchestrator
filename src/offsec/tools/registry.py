@@ -14,6 +14,15 @@ from dataclasses import dataclass, field
 # Risk by category; active categories are side-effecting and human-gated.
 CATEGORY_RISK = {"re": "low", "recon": "medium", "web": "medium", "exploit": "high", "builtin": "low"}
 ACTIVE_CATEGORIES = ("recon", "web", "exploit")
+# Only these categories are treated as read-only / non-gated. EVERYTHING ELSE
+# (including unknown/uncategorized tools) is gated by default — fail safe.
+SAFE_CATEGORIES = frozenset({"re", "builtin"})
+
+
+def is_active_category(category: str) -> bool:
+    """A category is active (side-effecting, scope-gated, approval-required) unless
+    it is explicitly known to be read-only. Unknown categories fail closed."""
+    return category not in SAFE_CATEGORIES
 
 
 @dataclass

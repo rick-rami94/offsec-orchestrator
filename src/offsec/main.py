@@ -4,11 +4,23 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
+import os
 import sys
 
 from .config import get_settings
 from .graph import run_task
 from .observability.tracing import setup_tracing
+
+
+def _setup_logging() -> None:
+    """Structured-ish logging to stderr; level via OFFSEC_LOG_LEVEL (default INFO)."""
+    level = os.environ.get("OFFSEC_LOG_LEVEL", "INFO").upper()
+    logging.basicConfig(
+        level=getattr(logging, level, logging.INFO),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        stream=sys.stderr,
+    )
 
 
 def cli(argv: list[str] | None = None) -> int:
@@ -23,6 +35,7 @@ def cli(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    _setup_logging()
     setup_tracing()
     settings = get_settings()
 

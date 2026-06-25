@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -39,6 +40,17 @@ class Settings(BaseSettings):
     # Path to a binary/artifact the RE specialist is authorized to analyze.
     re_artifact_path: str = ""
 
+    # ── Persistence ──────────────────────────────────────────────────────────
+    # Empty == in-process memory (demo/CI). Set a file path for durable SQLite
+    # storage so the review queue and audit chain survive restarts.
+    db_path: str = ""
+
+    # ── Audit integrity ──────────────────────────────────────────────────────
+    # When set, every audit record is HMAC-signed over the hash chain, making the
+    # log integrity-*protected* (tampering can't be silently recomputed without
+    # this key) rather than only integrity-evident. Keep it out of the trace store.
+    audit_hmac_key: str = ""
+
     # ── MCP servers ──────────────────────────────────────────────────────────
     # JSON array of server declarations the client will launch over stdio, e.g.
     #   OFFSEC_MCP_SERVERS='[{"name":"radare2","category":"re",
@@ -48,6 +60,14 @@ class Settings(BaseSettings):
     # Launch the in-repo reference MCP server (safe, read-only demo tools).
     mcp_enable_reference_server: bool = True
     mcp_call_timeout_seconds: float = 30.0
+
+    @field_validator("default_llm_provider")
+    @classmethod
+    def _valid_provider(cls, v: str) -> str:
+        allowed = {"openai", "anthropic", "mock"}
+        if v not in allowed:
+            raise ValueError(f"default_llm_provider must be one of {sorted(allowed)}, got {v!r}")
+        return v
 
     @property
     def active_provider(self) -> str:

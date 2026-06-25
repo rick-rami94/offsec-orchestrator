@@ -16,7 +16,7 @@ import sys
 
 from ..config import get_settings
 from ..scope import assert_in_scope
-from ..tools.registry import ACTIVE_CATEGORIES, REGISTRY, Tool
+from ..tools.registry import REGISTRY, Tool, is_active_category
 from .client import MCPClient, MCPError
 
 logger = logging.getLogger(__name__)
@@ -34,7 +34,8 @@ def _category_for(tool_name: str) -> str:
     for prefix, category in _PREFIX_CATEGORY.items():
         if tool_name.startswith(prefix):
             return category
-    return "builtin"
+    # Unknown naming convention: leave it uncategorized so it is gated by default.
+    return "uncategorized"
 
 
 def _scope_target(kwargs: dict) -> str:
@@ -94,7 +95,15 @@ def connect_all() -> list[str]:
         forced = decl.get("category")
         for t in tools:
             category = forced or _category_for(t.name)
-            active = category in ACTIVE_CATEGORIES
+            # Fail safe: anything not explicitly read-only is gated.
+            active = is_active_category(category)
+            if category == "uncategorized":
+                logger.warning(
+                    "tool %r from server %r has no known category; gating it as active. "
+                    "Set 'category' on the server declaration to classify it.",
+                    t.name,
+                    decl["name"],
+                )
             REGISTRY.register(
                 Tool(
                     name=t.name,
@@ -124,8 +133,10 @@ def execute_tool(name: str, arguments: dict | None = None) -> str:
     tool = REGISTRY.get(name)
     if tool is None:
         raise KeyError(f"unknown tool: {name}")
+    target = _scope_target(arguments or {})
     if tool.requires_scope:
-        assert_in_scope(_scope_target(arguments or {}))
+        assert_in_scope(target)  # raises ScopeError (logged by the scope gate)
+    logger.info("executing tool=%s category=%s target=%s", name, tool.category, target)
     return REGISTRY.call(name, **(arguments or {}))
 
 

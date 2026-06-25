@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-import offsec.hitl.queue as queue_mod
 from offsec.config import get_settings
 from offsec.hitl.audit import AuditChain
+from offsec.hitl.queue import ReviewQueue
 
 
 @pytest.fixture(autouse=True)
 def _clean_hitl_state():
-    queue_mod._LOCAL.clear()
+    ReviewQueue().clear()
     AuditChain().clear()
     yield
-    queue_mod._LOCAL.clear()
+    ReviewQueue().clear()
     AuditChain().clear()
 
 

@@ -1,23 +1,31 @@
-"""Tamper-evident audit log backed by a SHA-256 hash chain.
+"""Tamper-evident, optionally tamper-*proof* audit log (SHA-256 hash chain).
 
-Every approved/denied action and review decision is appended as a record that
-links to its predecessor: ``record_hash = sha256(content + previous_hash)``.
-Because each hash commits to the one before it, any modification, reordering, or
-deletion of a past record invalidates every hash after it, and ``verify()``
-detects it. In-process store (single-operator tool); swap the backing list for a
-WORM/append-only store in production.
+Each decision is appended as a record linked to its predecessor:
+``record_hash = digest(content + previous_hash)``. Because each digest commits to
+the one before it, any modification, reordering, or deletion of a past record
+invalidates every digest after it, and ``verify()`` detects it.
+
+- No key  → digest is SHA-256: the log is integrity-*evident* (anyone can detect
+  tampering, but anyone could also recompute the chain).
+- Key set (``OFFSEC_AUDIT_HMAC_KEY``) → digest is HMAC-SHA256: integrity-*protected*
+  — tampering cannot be silently recomputed without the key.
+
+Records persist via the configured store (in-memory or SQLite); set
+``OFFSEC_DB_PATH`` for an audit trail that survives restarts.
 """
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from datetime import datetime, timezone
 
-# Module-level store so the chain survives within a process run.
-_LOCAL: list[str] = []
+from ..config import get_settings
+from ..storage import JsonStore
 
 GENESIS_HASH = "0" * 64
+_STORE = "audit_chain"
 
 _CONTENT_FIELDS = (
     "timestamp",
@@ -36,20 +44,27 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _hash_content(content: dict) -> str:
+def _digest(content: dict) -> str:
+    """HMAC-SHA256 when an audit key is configured, else plain SHA-256."""
     payload = json.dumps(
         {k: content.get(k, "") for k in _CONTENT_FIELDS},
         sort_keys=True,
         separators=(",", ":"),
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    ).encode("utf-8")
+    key = get_settings().audit_hmac_key
+    if key:
+        return hmac.new(key.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+    return hashlib.sha256(payload).hexdigest()
 
 
 class AuditChain:
     """Append-only, hash-chained audit log."""
 
+    def __init__(self) -> None:
+        self._store = JsonStore(_STORE)
+
     def records(self) -> list[dict]:
-        return [json.loads(r) for r in _LOCAL]
+        return self._store.all()
 
     def append(
         self,
@@ -76,24 +91,28 @@ class AuditChain:
             "final_input": final_input,
             "previous_hash": previous_hash,
         }
-        record = {**content, "record_hash": _hash_content(content)}
-        _LOCAL.append(json.dumps(record))
+        record = {**content, "record_hash": _digest(content)}
+        self._store.append(record)
         return record
 
     def verify(self) -> tuple[bool, int | None]:
-        """Validate the chain; returns (True, None) or (False, first_bad_index)."""
+        """Validate the chain; returns (True, None) or (False, first_bad_index).
+
+        Uses the currently configured key, so verification with the wrong key (or
+        no key, when records were signed) fails — exactly what you want.
+        """
         prev = GENESIS_HASH
         for i, rec in enumerate(self.records()):
             if rec.get("previous_hash") != prev:
                 return (False, i)
             content = {k: rec.get(k, "") for k in _CONTENT_FIELDS}
-            if _hash_content(content) != rec.get("record_hash"):
+            if not hmac.compare_digest(_digest(content), str(rec.get("record_hash", ""))):
                 return (False, i)
             prev = rec["record_hash"]
         return (True, None)
 
     def clear(self) -> None:
-        _LOCAL.clear()
+        self._store.clear()
 
 
 def verify_audit() -> bool:

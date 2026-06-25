@@ -126,10 +126,11 @@ export OFFSEC_SCOPE_TARGETS="10.10.10.0/24,*.lab.internal"
 
 To make a real server work today, mind these known gaps:
 
-- **Always set `category` per server.** Auto-categorization keys off tool-name
-  prefixes (`re_` / `recon_` / `web_` / `exploit_`), which third-party tools won't
-  follow. Without an explicit `category`, their tools default to `builtin` and would
-  **not** be treated as active / scope-gated. Set it.
+- **Set `category` per server for accuracy.** Auto-categorization keys off tool-name
+  prefixes (`re_` / `recon_` / `web_` / `exploit_`). Anything unrecognized is
+  **fail-safe gated** — treated as an active, scope-gated, approval-required tool and
+  logged — so an unclassified tool can never run unreviewed. Set `category` so risk
+  levels and routing are correct (and so genuinely read-only tools aren't over-gated).
 - **Proposed arguments are tuned to the reference tools.** The recon/exploit
   specialists fill arguments for the bundled tool names; for an arbitrary server's
   schema they fall back to a best-effort `{"target": …}`. Reading each tool's
@@ -156,6 +157,9 @@ security-architecture portfolio project, not a turnkey offensive tool.
 | `OFFSEC_REVIEW_AUTH_ENABLED`      | `true`  | Require authenticated reviewers (secure by default)  |
 | `OFFSEC_REVIEW_USERS`             | —       | `name:token` pairs for reviewer auth                 |
 | `OFFSEC_REVIEW_SESSION_TIMEOUT_MINUTES` | `15` | Reviewer session lifetime (`0` disables)         |
+| `OFFSEC_DB_PATH`                  | —       | SQLite file for durable queue + audit. Empty = in-memory |
+| `OFFSEC_AUDIT_HMAC_KEY`           | —       | HMAC-sign the audit chain (integrity-*protected*). Empty = SHA-256 (integrity-evident) |
+| `OFFSEC_LOG_LEVEL`                | `INFO`  | Log verbosity for security events                    |
 | `OFFSEC_DEFAULT_LLM_PROVIDER`     | `mock`  | `openai` \| `anthropic` \| `mock`                    |
 
 ## Threat model summary
@@ -171,23 +175,44 @@ Framed against the OWASP Top 10 for LLM Applications and agentic-AI failure mode
 - **Out-of-scope action.** The ROE gate fails closed and is re-checked at execution
   time, so neither a model mistake nor an approved-but-mistyped target can stray.
 - **Weak auditability.** Every decision is hash-chained (`timestamp, task_id,
-  action, decision, approver, target, ...`) and independently verifiable.
+  action, decision, approver, target, ...`) and independently verifiable. With
+  `OFFSEC_AUDIT_HMAC_KEY` set, records are HMAC-signed — integrity-*protected*, not
+  merely integrity-evident — and persisted to SQLite when `OFFSEC_DB_PATH` is set.
 - **Insecure tool use.** Tools are schema'd, rate-limited, and categorized by risk;
-  unknown tools default to requiring approval.
+  unknown / unclassified tools fail safe to active + scope-gated + approval-required.
 
-## Not production-ready yet
+## Running it for real
 
-A portfolio / research project. Honest limitations:
+Beyond the zero-config demo, the operational pieces are wired:
+
+```bash
+export OFFSEC_DB_PATH=/var/lib/offsec/offsec.db     # durable queue + audit (SQLite)
+export OFFSEC_AUDIT_HMAC_KEY="$(openssl rand -hex 32)"  # integrity-protected audit
+export OFFSEC_REVIEW_AUTH_ENABLED=true
+export OFFSEC_REVIEW_USERS="alice:$(openssl rand -hex 16)"
+export OFFSEC_SCOPE_TARGETS="10.10.10.0/24"
+export OFFSEC_LOG_LEVEL=INFO
+python -m offsec.main "…"
+```
+
+A `Dockerfile` is included (`docker build -t offsec-orchestrator .`) — run it with a
+mounted volume for the SQLite store and the env above.
+
+## Still not production-ready
+
+Honest remaining limitations of this portfolio / research project:
 
 - **The bundled reference server simulates** recon/web/exploit output. Real
   offensive capability comes only from MCP servers you configure and authorize.
-- **Audit chain is integrity-evident, not integrity-protected** — needs WORM
-  storage and signed anchoring to resist a full-store rewrite.
+- **Audit integrity depends on key custody.** HMAC signing protects the chain, but a
+  WORM/append-only sink and periodic signed anchoring would harden it further.
 - **Reviewer auth is shared-token**; production needs SSO/OIDC, rotation, revocation.
 - **No sandboxing of MCP servers** — they run as local subprocesses with your
   privileges. Run untrusted servers in a container/VM.
+- **Argument mapping for arbitrary MCP tools** is still best-effort (see
+  [Wiring real MCP servers](#wiring-real-mcp-servers)); schema-driven mapping is a TODO.
 - **Approvals are out-of-band** (queue + `execute_tool`); no live mid-graph
-  interrupt/resume yet, and no persistent multi-operator state.
+  interrupt/resume, and the SQLite store isn't yet hardened for concurrent multi-operator writes.
 
 ## License
 
